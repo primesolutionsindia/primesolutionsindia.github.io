@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prime Solutions - Job Portal</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#222}
+header{background:#183b70;color:white;padding:18px;text-align:center}
+header h1{margin:0}
+nav{background:white;padding:12px;text-align:center;box-shadow:0 2px 6px #ddd}
+button{background:#183b70;color:white;border:0;padding:10px 16px;border-radius:6px;cursor:pointer;margin:4px}
+button:hover{opacity:.9}
+.container{max-width:1000px;margin:25px auto;padding:15px}
+.card{background:white;padding:20px;margin:15px 0;border-radius:10px;box-shadow:0 2px 8px #ddd}
+input,select,textarea{width:100%;padding:11px;margin:7px 0 14px;border:1px solid #ccc;border-radius:6px}
+textarea{min-height:100px}
+.hidden{display:none}
+.job{border:1px solid #ddd;padding:15px;margin:12px 0;border-radius:8px}
+.success{color:green}
+.error{color:red}
+h2{color:#183b70}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>Prime Solutions</h1>
+<p>Jobs • Careers • Opportunities</p>
+</header>
+
+<nav>
+<button onclick="showPage('home')">Home</button>
+<button onclick="showPage('jobs')">Find Jobs</button>
+<button onclick="showPage('login')">Login</button>
+<button onclick="showPage('register')">Register</button>
+<button id="logoutBtn" class="hidden" onclick="logout()">Logout</button>
+</nav>
+
+<div class="container">
+
+<!-- HOME -->
+<section id="home">
+<div class="card">
+<h2>Welcome to Prime Solutions</h2>
+<p>Find jobs and connect with employers.</p>
+<button onclick="showPage('jobs')">Search Jobs</button>
+<button onclick="showPage('register')">Create Account</button>
+</div>
+</section>
+
+<!-- REGISTER -->
+<section id="register" class="hidden">
+<div class="card">
+<h2>Create Account</h2>
+
+<label>Account Type</label>
+<select id="regRole">
+<option value="candidate">Candidate</option>
+<option value="employer">Employer</option>
+</select>
+
+<label>Full Name</label>
+<input id="regName" placeholder="Your name">
+
+<label>Mobile</label>
+<input id="regMobile" placeholder="Mobile number">
+
+<label>Company Name (Employer only)</label>
+<input id="regCompany" placeholder="Company name">
+
+<label>Email</label>
+<input id="regEmail" type="email" placeholder="Email address">
+
+<label>Password</label>
+<input id="regPassword" type="password" placeholder="Password">
+
+<button onclick="register()">Create Account</button>
+<p id="regMsg"></p>
+</div>
+</section>
+
+<!-- LOGIN -->
+<section id="login" class="hidden">
+<div class="card">
+<h2>Login</h2>
+
+<label>Email</label>
+<input id="loginEmail" type="email">
+
+<label>Password</label>
+<input id="loginPassword" type="password">
+
+<button onclick="login()">Login</button>
+<p id="loginMsg"></p>
+</div>
+</section>
+
+<!-- JOBS -->
+<section id="jobs" class="hidden">
+<div class="card">
+<h2>Find Jobs</h2>
+
+<input id="searchJob" placeholder="Search job title, company or location" oninput="loadJobs()">
+
+<div id="jobsList">Loading jobs...</div>
+</div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2 id="welcomeUser"></h2>
+<div id="dashboardContent"></div>
+</div>
+</section>
+
+<!-- POST JOB -->
+<section id="postJob" class="hidden">
+<div class="card">
+<h2>Post a Job</h2>
+
+<label>Job Title</label>
+<input id="jobTitle">
+
+<label>Company</label>
+<input id="jobCompany">
+
+<label>Location</label>
+<input id="jobLocation">
+
+<label>Job Type</label>
+<select id="jobType">
+<option>Full Time</option>
+<option>Part Time</option>
+<option>Work From Home</option>
+<option>Internship</option>
+</select>
+
+<label>Salary</label>
+<input id="jobSalary">
+
+<label>Description</label>
+<textarea id="jobDescription"></textarea>
+
+<label>Requirements</label>
+<textarea id="jobRequirements"></textarea>
+
+<button onclick="postJob()">Post Job</button>
+<p id="jobMsg"></p>
+</div>
+</section>
+
+</div>
+
+<script>
+const SUPABASE_URL = "https://efyjsmfifypavulrlngb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Xg_oYadylIgap92J6VcfaQ_9yzuFy0a";
+
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let currentProfile = null;
+
+function showPage(page){
+    document.querySelectorAll("section").forEach(x=>x.classList.add("hidden"));
+    document.getElementById(page).classList.remove("hidden");
+
+    if(page==="jobs") loadJobs();
+}
+
+async function register(){
+
+    const role=document.getElementById("regRole").value;
+    const name=document.getElementById("regName").value.trim();
+    const mobile=document.getElementById("regMobile").value.trim();
+    const company=document.getElementById("regCompany").value.trim();
+    const email=document.getElementById("regEmail").value.trim();
+    const password=document.getElementById("regPassword").value;
+
+    const msg=document.getElementById("regMsg");
+
+    if(!name || !email || !password){
+        msg.className="error";
+        msg.textContent="Please fill all required fields.";
+        return;
+    }
+
+    msg.textContent="Creating account...";
+
+    const {data,error}=await db.auth.signUp({
+        email:email,
+        password:password
+    });
+
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+
+    if(data.user){
+
+        const {error:profileError}=await db
+        .from("profiles")
+        .insert({
+            id:data.user.id,
+            role:role,
+            full_name:name,
+            mobile:mobile,
+            company_name:company
+        });
+
+        if(profileError){
+            msg.className="error";
+            msg.textContent=profileError.message;
+            return;
+        }
+    }
+
+    msg.className="success";
+    msg.textContent="Registration successful. Check your email to confirm your account.";
+}
+
+async function login(){
+
+    const email=document.getElementById("loginEmail").value.trim();
+    const password=document.getElementById("loginPassword").value;
+    const msg=document.getElementById("loginMsg");
+
+    msg.textContent="Logging in...";
+
+    const {data,error}=await db.auth.signInWithPassword({
+        email:email,
+        password:password
+    });
+
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+
+    currentUser=data.user;
+
+    await loadProfile();
+
+    document.getElementById("logoutBtn").classList.remove("hidden");
+
+    showPage("dashboard");
+    createDashboard();
+}
+
+async function loadProfile(){
+
+    if(!currentUser)return;
+
+    const {data,error}=await db
+    .from("profiles")
+    .select("*")
+    .eq("id",currentUser.id)
+    .single();
+
+    if(!error) currentProfile=data;
+}
+
+function createDashboard(){
+
+    const name=currentProfile?.full_name || "User";
+    document.getElementById("welcomeUser").textContent="Welcome, "+name;
+
+    const box=document.getElementById("dashboardContent");
+
+    if(currentProfile?.role==="employer"){
+        box.innerHTML=`
+        <p>Employer Dashboard</p>
+        <button onclick="showPage('postJob')">Post New Job</button>
+        <button onclick="loadMyJobs()">My Jobs</button>
+        <div id="myJobs"></div>
+        `;
+    }else{
+        box.innerHTML=`
+        <p>Candidate Dashboard</p>
+        <button onclick="showPage('jobs')">Find Jobs</button>
+        <div id="myApplications"></div>
+        `;
+        loadApplications();
+    }
+}
+
+async function loadJobs(){
+
+    const search=document.getElementById("searchJob")?.value.toLowerCase() || "";
+
+    const {data,error}=await db
+    .from("jobs")
+    .select("*")
+    .eq("active",true)
+    .order("created_at",{ascending:false});
+
+    const list=document.getElementById("jobsList");
+
+    if(error){
+        list.innerHTML='<p class="error">'+error.message+'</p>';
+        return;
+    }
+
+    const jobs=(data||[]).filter(job=>{
+        const text=(
+            (job.title||"")+" "+
+            (job.company||"")+" "+
+            (job.location||"")
+        ).toLowerCase();
+
+        return text.includes(search);
+    });
+
+    if(!jobs.length){
+        list.innerHTML="<p>No jobs found.</p>";
+        return;
+    }
+
+    list.innerHTML=jobs.map(job=>`
+        <div class="job">
+            <h3>${escapeHTML(job.title)}</h3>
+            <b>${escapeHTML(job.company||"")}</b>
+            <p>📍 ${escapeHTML(job.location||"")}</p>
+            <p>💼 ${escapeHTML(job.job_type||"")}</p>
+            <p>💰 ${escapeHTML(job.salary||"")}</p>
+            <p>${escapeHTML(job.description||"")}</p>
+            <button onclick="applyJob(${job.id})">Apply Now</button>
+        </div>
+    `).join("");
+}
+
+async function postJob(){
+
+    if(!currentUser || currentProfile?.role!=="employer"){
+        alert("Employer login required.");
+        return;
+    }
+
+    const {error}=await db.from("jobs").insert({
+        employer_id:currentUser.id,
+        title:document.getElementById("jobTitle").value,
+        company:document.getElementById("jobCompany").value,
+        location:document.getElementById("jobLocation").value,
+        job_type:document.getElementById("jobType").value,
+        salary:document.getElementById("jobSalary").value,
+        description:document.getElementById("jobDescription").value,
+        requirements:document.getElementById("jobRequirements").value
+    });
+
+    const msg=document.getElementById("jobMsg");
+
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+
+    msg.className="success";
+    msg.textContent="Job posted successfully.";
+
+    loadJobs();
+}
+
+async function applyJob(jobId){
+
+    if(!currentUser){
+        alert("Please login as a candidate first.");
+        showPage("login");
+        return;
+    }
+
+    if(currentProfile?.role!=="candidate"){
+        alert("Only candidates can apply for jobs.");
+        return;
+    }
+
+    const {error}=await db.from("applications").insert({
+        job_id:jobId,
+        candidate_id:currentUser.id,
+        status:"Pending"
+    });
+
+    if(error){
+        if(error.code==="23505")
+            alert("You have already applied for this job.");
+        else
+            alert(error.message);
+        return;
+    }
+
+    alert("Application submitted successfully.");
+}
+
+async function loadApplications(){
+
+    const box=document.getElementById("myApplications");
+    if(!box)return;
+
+    const {data,error}=await db
+    .from("applications")
+    .select("*, jobs(title,company)")
+    .eq("candidate_id",currentUser.id)
+    .order("created_at",{ascending:false});
+
+    if(error){
+        box.innerHTML='<p class="error">'+error.message+'</p>';
+        return;
+    }
+
+    if(!data.length){
+        box.innerHTML="<p>No applications yet.</p>";
+        return;
+    }
+
+    box.innerHTML="<h3>My Applications</h3>"+data.map(a=>`
+        <div class="job">
+        <b>${escapeHTML(a.jobs?.title||"Job")}</b>
+        <p>${escapeHTML(a.jobs?.company||"")}</p>
+        <p>Status: ${escapeHTML(a.status||"Pending")}</p>
+        </div>
+    `).join("");
+}
+
+async function loadMyJobs(){
+
+    const box=document.getElementById("myJobs");
+
+    const {data,error}=await db
+    .from("jobs")
+    .select("*")
+    .eq("employer_id",currentUser.id)
+    .order("created_at",{ascending:false});
+
+    if(error){
+        box.innerHTML='<p class="error">'+error.message+'</p>';
+        return;
+    }
+
+    if(!data.length){
+        box.innerHTML="<p>No jobs posted yet.</p>";
+        return;
+    }
+
+    box.innerHTML="<h3>My Jobs</h3>"+data.map(j=>`
+        <div class="job">
+        <b>${escapeHTML(j.title)}</b>
+        <p>${escapeHTML(j.location||"")}</p>
+        <p>${escapeHTML(j.salary||"")}</p>
+        </div>
+    `).join("");
+}
+
+async function logout(){
+
+    await db.auth.signOut();
+
+    currentUser=null;
+    currentProfile=null;
+
+    document.getElementById("logoutBtn").classList.add("hidden");
+
+    showPage("home");
+}
+
+function escapeHTML(value){
+    return String(value||"")
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#039;");
+}
+
+db.auth.getSession().then(async ({data})=>{
+    if(data.session){
+        currentUser=data.session.user;
+        await loadProfile();
+        document.getElementById("logoutBtn").classList.remove("hidden");
+    }
+});
+
+showPage("home");
+</script>
+
+</body>
+</html>

@@ -196,32 +196,21 @@ async function register(){
 
     const {data,error}=await db.auth.signUp({
         email:email,
-        password:password
+        password:password,
+        options: {
+            data: {
+                role:role,
+                full_name:name,
+                mobile:mobile,
+                company_name:company
+            }
+        }
     });
 
     if(error){
         msg.className="error";
         msg.textContent=error.message;
         return;
-    }
-
-    if(data.user){
-
-        const {error:profileError}=await db
-        .from("profiles")
-        .insert({
-            id:data.user.id,
-            role:role,
-            full_name:name,
-            mobile:mobile,
-            company_name:company
-        });
-
-        if(profileError){
-            msg.className="error";
-            msg.textContent=profileError.message;
-            return;
-        }
     }
 
     msg.className="success";

@@ -39,6 +39,7 @@ h2{color:#183b70}
 <button onclick="showPage('jobs')">Find Jobs</button>
 <button onclick="showPage('employerLogin')">Employer Login</button>
 <button onclick="showPage('candidateLogin')">Candidate Login</button>
+<button onclick="showPage('adminLogin')">Admin Login</button>
 <button onclick="showPage('register')">Register</button>
 <button id="logoutBtn" class="hidden" onclick="logout()">Logout</button>
 </nav>
@@ -115,6 +116,20 @@ h2{color:#183b70}
 <button onclick="login('candidate')">Candidate Login</button>
 <p id="candidateLoginMsg"></p>
 <p>New candidate? <a href="#" onclick="openRegister('candidate');return false;">Create Candidate Account</a></p>
+</div>
+</section>
+
+<!-- ADMIN LOGIN -->
+<section id="adminLogin" class="hidden">
+<div class="card">
+<h2>Admin Login</h2>
+<p>Authorized Prime Solutions administrator access only.</p>
+<label>Admin Email</label>
+<input id="adminLoginEmail" type="email" placeholder="Admin email">
+<label>Password</label>
+<input id="adminLoginPassword" type="password" placeholder="Password">
+<button onclick="login('admin')">Admin Login</button>
+<p id="adminLoginMsg"></p>
 </div>
 </section>
 
@@ -300,7 +315,13 @@ function createDashboard(){
 
     const box=document.getElementById("dashboardContent");
 
-    if(currentProfile?.role==="employer"){
+    if(currentProfile?.role==="admin"){
+        box.innerHTML=`
+        <p>Admin Dashboard</p>
+        <p class="success">Admin login successful.</p>
+        <p>Admin approval tools will be enabled after the administrator account is authorized.</p>
+        `;
+    }else if(currentProfile?.role==="employer"){
         const approval = currentProfile.approval_status || "pending";
         if(approval === "approved"){
             box.innerHTML=`

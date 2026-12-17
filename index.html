@@ -548,7 +548,7 @@ async function loadJobs(){
     const list=document.getElementById("jobsList");
 
     if(error){
-        list.innerHTML='<p class="error">'+error.message+'</p>';
+        list.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p>';
         return;
     }
 
@@ -616,7 +616,7 @@ async function applyJob(jobId){
 
     if(!currentUser){
         alert("Please login as a candidate first.");
-        showPage("login");
+        showPage("candidateLogin");
         return;
     }
 
@@ -654,7 +654,7 @@ async function loadApplications(){
     .order("created_at",{ascending:false});
 
     if(error){
-        box.innerHTML='<p class="error">'+error.message+'</p>';
+        box.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p>';
         return;
     }
 
@@ -683,7 +683,7 @@ async function loadMyJobs(){
     .order("created_at",{ascending:false});
 
     if(error){
-        box.innerHTML='<p class="error">'+error.message+'</p>';
+        box.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p>';
         return;
     }
 

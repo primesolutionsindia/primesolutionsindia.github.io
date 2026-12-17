@@ -38,7 +38,6 @@ h2{color:#183b70}
 
 <nav>
 <button onclick="showPage('home')">Home</button>
-<button onclick="showPage('jobs')">Find Jobs</button>
 <button onclick="showPage('employerLogin')">Employer Login</button>
 <button onclick="showPage('candidateLogin')">Candidate Login</button>
 <button onclick="showPage('adminLogin')">Admin Login</button>
@@ -53,7 +52,6 @@ h2{color:#183b70}
 <div class="card">
 <h2>Welcome to Prime Solutions</h2>
 <p>Find jobs and connect with employers.</p>
-<button onclick="showPage('jobs')">Search Jobs</button>
 </div>
 </section>
 
@@ -147,17 +145,6 @@ h2{color:#183b70}
 <input id="confirmAdminPassword" type="password" placeholder="Enter password again">
 <button onclick="updateAdminPassword()">Save New Password</button>
 <p id="newPasswordMsg"></p>
-</div>
-</section>
-
-<!-- JOBS -->
-<section id="jobs" class="hidden" style="min-height:600px;display:block;">
-<div class="card">
-<h2>Find Jobs</h2>
-
-<input id="searchJob" placeholder="Search job title, company or location" oninput="filterJobs()">
-
-<div id="jobsList">Loading jobs...</div>
 </div>
 </section>
 
@@ -476,7 +463,6 @@ function createDashboard(){
     }else{
         box.innerHTML=`
         <p>Candidate Dashboard</p>
-        <button onclick="showPage('jobs')">Find Jobs</button>
         <div id="myApplications"></div>
         `;
         loadApplications();

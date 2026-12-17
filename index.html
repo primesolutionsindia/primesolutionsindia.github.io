@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prime Solutions - Job Portal</title>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#222}
@@ -158,7 +156,7 @@ h2{color:#183b70}
 <div class="card">
 <h2>Find Jobs</h2>
 
-<input id="searchJob" placeholder="Search job title, company or location" oninput="loadJobs()">
+<input id="searchJob" placeholder="Search job title, company or location" oninput="filterJobs()">
 
 <div id="jobsList">Loading jobs...</div>
 </div>
@@ -210,6 +208,7 @@ h2{color:#183b70}
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL = "https://efyjsmfifypavulrlngb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Xg_oYadylIgap92J6VcfaQ_9yzuFy0a";
@@ -221,9 +220,10 @@ let currentUser = null;
 let currentProfile = null;
 
 function showPage(page){
+    const target=document.getElementById(page);
+    if(!target) return;
     document.querySelectorAll("section").forEach(x=>x.classList.add("hidden"));
-    document.getElementById(page).classList.remove("hidden");
-
+    target.classList.remove("hidden");
     if(page==="jobs") loadJobs();
 }
 
@@ -348,59 +348,71 @@ async function register(){
 }
 
 async function login(expectedRole){
-
     const prefix=expectedRole==="employer" ? "employer" : expectedRole==="admin" ? "admin" : "candidate";
-    const email=document.getElementById(prefix+"LoginEmail").value.trim();
+    const email=document.getElementById(prefix+"LoginEmail").value.trim().toLowerCase();
     const password=document.getElementById(prefix+"LoginPassword").value;
     const msg=document.getElementById(prefix+"LoginMsg");
+    const button=msg.previousElementSibling;
+    const originalLabel=button?.textContent||"Login";
 
     msg.className="";
-    msg.textContent="Logging in...";
-
-    const {data,error}=await db.auth.signInWithPassword({
-        email:email,
-        password:password
-    });
-
-    if(error){
+    if(!email || !password){
         msg.className="error";
-        msg.textContent=error.message;
+        msg.textContent="Please enter your email and password.";
         return;
     }
 
-    currentUser=data.user;
-    currentProfile=null;
-    await loadProfile();
+    if(button){button.disabled=true;button.textContent="Please wait...";}
+    msg.textContent="Signing in securely...";
 
-    if(currentProfile?.role!==expectedRole){
-        await db.auth.signOut();
-        currentUser=null;
+    try{
+        const {data,error}=await db.auth.signInWithPassword({email,password});
+        if(error) throw error;
+        if(!data?.user) throw new Error("Login succeeded but no user session was returned.");
+
+        currentUser=data.user;
         currentProfile=null;
-        msg.className="error";
-        msg.textContent=expectedRole==="employer"
-          ? "This is not an Employer account. Please use Candidate Login."
-          : expectedRole==="admin"
-          ? "This account is not authorized for Admin Login."
-          : "This is not a Candidate account. Please use Employer Login.";
-        return;
-    }
+        await loadProfile();
 
-    document.getElementById("logoutBtn").classList.remove("hidden");
-    showPage("dashboard");
-    createDashboard();
+        if(!currentProfile){
+            throw new Error("Your account profile could not be loaded. Please contact the website administrator.");
+        }
+        if(currentProfile.role!==expectedRole){
+            await db.auth.signOut();
+            currentUser=null;
+            currentProfile=null;
+            throw new Error(expectedRole==="employer"
+              ? "This is not an Employer account. Please use Employer Login."
+              : expectedRole==="admin"
+              ? "This account is not authorized for Admin Login."
+              : "This is not a Candidate account. Please use Candidate Login.");
+        }
+
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        showPage("dashboard");
+        createDashboard();
+        msg.textContent="";
+    }catch(error){
+        msg.className="error";
+        msg.textContent=error?.message||"Login failed. Please try again.";
+        if(!currentProfile){
+            currentUser=null;
+        }
+    }finally{
+        if(button){button.disabled=false;button.textContent=originalLabel;}
+    }
 }
 
 async function loadProfile(){
-
-    if(!currentUser)return;
-
+    if(!currentUser) throw new Error("No signed-in user was found.");
     const {data,error}=await db
-    .from("profiles")
-    .select("*")
-    .eq("id",currentUser.id)
-    .single();
-
-    if(!error) currentProfile=data;
+        .from("profiles")
+        .select("*")
+        .eq("id",currentUser.id)
+        .single();
+    if(error) throw new Error("Could not load account profile: "+error.message);
+    currentProfile=data;
+    return data;
 }
 
 function createDashboard(){
@@ -414,12 +426,7 @@ function createDashboard(){
         box.innerHTML=`
         <p>Admin Dashboard</p>
         <p class="success">Admin login successful.</p>
-        <div id="adminMfaBox" class="job">
-          <h3>Admin Two-Step Verification</h3>
-          <p id="adminMfaStatus">Checking authenticator status...</p>
-          <div id="adminMfaSetup"></div>
-        </div>
-        <div id="adminPanel"><p>Checking secure admin access...</p></div>
+        <div id="adminPanel"><p>Loading admin records...</p></div>
         `;
         loadAdminPanel();
     }else if(currentProfile?.role==="employer"){
@@ -540,38 +547,18 @@ async function updateEmployerStatus(profileId,status){
     await loadAdminPanel();
 }
 
-async function loadJobs(){
+let jobsCache=null;
+let jobsLoading=false;
 
-    const search=document.getElementById("searchJob")?.value.toLowerCase() || "";
-
-    const {data,error}=await db
-    .from("jobs")
-    .select("*")
-    .eq("active",true)
-    .order("created_at",{ascending:false});
-
+function renderJobs(){
     const list=document.getElementById("jobsList");
-
-    if(error){
-        list.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p>';
-        return;
-    }
-
-    const jobs=(data||[]).filter(job=>{
-        const text=(
-            (job.title||"")+" "+
-            (job.company||"")+" "+
-            (job.location||"")
-        ).toLowerCase();
-
-        return text.includes(search);
+    if(!list)return;
+    const search=(document.getElementById("searchJob")?.value||"").trim().toLowerCase();
+    const jobs=(jobsCache||[]).filter(job=>{
+        const haystack=((job.title||"")+" "+(job.company||"")+" "+(job.location||"")).toLowerCase();
+        return haystack.includes(search);
     });
-
-    if(!jobs.length){
-        list.innerHTML="<p>No jobs found.</p>";
-        return;
-    }
-
+    if(!jobs.length){list.innerHTML="<p>No jobs found.</p>";return;}
     list.innerHTML=jobs.map(job=>`
         <div class="job">
             <h3>${escapeHTML(job.title)}</h3>
@@ -583,6 +570,33 @@ async function loadJobs(){
             <button onclick="applyJob(${job.id})">Apply Now</button>
         </div>
     `).join("");
+}
+
+function filterJobs(){
+    renderJobs();
+}
+
+async function loadJobs(force=false){
+    const list=document.getElementById("jobsList");
+    if(!list)return;
+    if(jobsCache && !force){renderJobs();return;}
+    if(jobsLoading)return;
+    jobsLoading=true;
+    list.innerHTML="<p>Loading jobs...</p>";
+    try{
+        const {data,error}=await db
+            .from("jobs")
+            .select("id,title,company,location,job_type,salary,description,created_at")
+            .eq("active",true)
+            .order("created_at",{ascending:false});
+        if(error)throw error;
+        jobsCache=data||[];
+        renderJobs();
+    }catch(error){
+        list.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p>';
+    }finally{
+        jobsLoading=false;
+    }
 }
 
 async function postJob(){
@@ -614,7 +628,8 @@ async function postJob(){
     msg.className="success";
     msg.textContent="Job posted successfully.";
 
-    loadJobs();
+    jobsCache=null;
+    loadJobs(true);
 }
 
 async function applyJob(jobId){
@@ -727,22 +742,38 @@ function escapeHTML(value){
     .replace(/'/g,"&#039;");
 }
 
-db.auth.onAuthStateChange(async (event, session)=>{
+db.auth.onAuthStateChange((event, session)=>{
     if(event==="PASSWORD_RECOVERY"){
         showPage("resetPassword");
+        return;
     }
-    if(session && event!=="PASSWORD_RECOVERY"){
+    if(session){
         currentUser=session.user;
-        await loadProfile();
-        document.getElementById("logoutBtn").classList.remove("hidden");
+        Promise.resolve().then(async()=>{
+            try{
+                await loadProfile();
+                document.getElementById("logoutBtn").classList.remove("hidden");
+            }catch(error){
+                console.warn("Session profile could not be restored:",error.message);
+            }
+        });
+    }else if(event==="SIGNED_OUT"){
+        currentUser=null;
+        currentProfile=null;
+        document.getElementById("logoutBtn").classList.add("hidden");
     }
 });
 
-db.auth.getSession().then(async ({data})=>{
+db.auth.getSession().then(async ({data,error})=>{
+    if(error){console.warn("Could not restore session:",error.message);return;}
     if(data.session){
         currentUser=data.session.user;
-        await loadProfile();
-        document.getElementById("logoutBtn").classList.remove("hidden");
+        try{
+            await loadProfile();
+            document.getElementById("logoutBtn").classList.remove("hidden");
+        }catch(error){
+            console.warn("Session profile could not be restored:",error.message);
+        }
     }
 });
 

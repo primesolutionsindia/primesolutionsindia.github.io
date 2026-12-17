@@ -414,8 +414,9 @@ function createDashboard(){
         box.innerHTML=`
         <p>Admin Dashboard</p>
         <p class="success">Admin login successful.</p>
-        <p>Admin approval tools will be enabled after the administrator account is authorized.</p>
+        <div id="adminPanel"><p>Loading admin tools...</p></div>
         `;
+        loadAdminPanel();
     }else if(currentProfile?.role==="employer"){
         const approval = currentProfile.approval_status || "pending";
         if(approval === "approved"){
@@ -446,6 +447,92 @@ function createDashboard(){
         `;
         loadApplications();
     }
+}
+
+async function loadAdminPanel(){
+
+    const panel=document.getElementById("adminPanel");
+    if(!panel || currentProfile?.role!=="admin") return;
+
+    panel.innerHTML="<p>Loading employer and candidate records...</p>";
+
+    const {data,error}=await db
+        .from("profiles")
+        .select("id,role,full_name,mobile,company_name,email,approval_status,created_at")
+        .in("role",["employer","candidate"])
+        .order("created_at",{ascending:false});
+
+    if(error){
+        panel.innerHTML='<p class="error">Could not load admin records: '+escapeHTML(error.message)+'</p>';
+        return;
+    }
+
+    const records=data||[];
+    const employers=records.filter(x=>x.role==="employer");
+    const candidates=records.filter(x=>x.role==="candidate");
+    const pending=employers.filter(x=>(x.approval_status||"pending")==="pending");
+    const approved=employers.filter(x=>x.approval_status==="approved");
+    const rejected=employers.filter(x=>x.approval_status==="rejected");
+
+    const employerCard=(x,showActions)=>`
+        <div class="job">
+            <h3>${escapeHTML(x.company_name||x.full_name||"Employer")}</h3>
+            <p><b>Contact:</b> ${escapeHTML(x.full_name||"Not provided")}</p>
+            <p><b>Email:</b> ${escapeHTML(x.email||"Not available")}</p>
+            <p><b>Mobile:</b> ${escapeHTML(x.mobile||"Not provided")}</p>
+            <p><b>Status:</b> ${escapeHTML(x.approval_status||"pending")}</p>
+            ${showActions?`
+                <button onclick="updateEmployerStatus('${escapeHTML(x.id)}','approved')">Approve</button>
+                <button onclick="updateEmployerStatus('${escapeHTML(x.id)}','rejected')">Reject</button>
+            `:""}
+        </div>`;
+
+    panel.innerHTML=`
+        <h3>Employer Approvals & Candidate Directory</h3>
+        <p><b>Total Employers:</b> ${employers.length} &nbsp; | &nbsp; <b>Pending:</b> ${pending.length} &nbsp; | &nbsp; <b>Approved:</b> ${approved.length} &nbsp; | &nbsp; <b>Rejected:</b> ${rejected.length} &nbsp; | &nbsp; <b>Candidates:</b> ${candidates.length}</p>
+        <button onclick="loadAdminPanel()">Refresh Lists</button>
+        <h3>Pending Employer Approvals</h3>
+        ${pending.length?pending.map(x=>employerCard(x,true)).join(""):"<p>No pending employers.</p>"}
+        <h3>Approved Employers</h3>
+        ${approved.length?approved.map(x=>employerCard(x,false)).join(""):"<p>No approved employers yet.</p>"}
+        <h3>Rejected Employers</h3>
+        ${rejected.length?rejected.map(x=>employerCard(x,false)).join(""):"<p>No rejected employers.</p>"}
+        <h3>Registered Candidates</h3>
+        ${candidates.length?candidates.map(x=>`
+            <div class="job">
+                <b>${escapeHTML(x.full_name||"Candidate")}</b>
+                <p><b>Email:</b> ${escapeHTML(x.email||"Not available")}</p>
+                <p><b>Mobile:</b> ${escapeHTML(x.mobile||"Not provided")}</p>
+            </div>
+        `).join(""):"<p>No candidates registered yet.</p>"}
+    `;
+}
+
+async function updateEmployerStatus(profileId,status){
+
+    if(currentProfile?.role!=="admin"){
+        alert("Only an authorized administrator can approve employers.");
+        return;
+    }
+    if(!["approved","rejected"].includes(status)) return;
+
+    const action=status==="approved"?"approve":"reject";
+    if(!confirm("Are you sure you want to "+action+" this employer?")) return;
+
+    const {data,error}=await db
+        .from("profiles")
+        .update({approval_status:status})
+        .eq("id",profileId)
+        .eq("role","employer")
+        .select("id")
+        .single();
+
+    if(error || !data){
+        alert("Could not update employer approval: "+(error?.message||"No matching employer found."));
+        return;
+    }
+
+    await loadAdminPanel();
 }
 
 async function loadJobs(){

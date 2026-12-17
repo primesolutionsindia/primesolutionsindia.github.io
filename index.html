@@ -130,6 +130,21 @@ h2{color:#183b70}
 <input id="adminLoginPassword" type="password" placeholder="Password">
 <button onclick="login('admin')">Admin Login</button>
 <p id="adminLoginMsg"></p>
+<p><a href="#" onclick="sendAdminReset();return false;">Forgot Admin Password?</a></p>
+<p id="adminResetMsg"></p>
+</div>
+</section>
+
+<!-- RESET PASSWORD -->
+<section id="resetPassword" class="hidden">
+<div class="card">
+<h2>Set New Admin Password</h2>
+<label>New Password</label>
+<input id="newAdminPassword" type="password" placeholder="At least 8 characters">
+<label>Confirm New Password</label>
+<input id="confirmAdminPassword" type="password" placeholder="Enter password again">
+<button onclick="updateAdminPassword()">Save New Password</button>
+<p id="newPasswordMsg"></p>
 </div>
 </section>
 
@@ -210,6 +225,56 @@ function showPage(page){
 function openRegister(role){
     document.getElementById("regRole").value=role;
     showPage("register");
+}
+
+async function sendAdminReset(){
+    const email=document.getElementById("adminLoginEmail").value.trim();
+    const msg=document.getElementById("adminResetMsg");
+    msg.className="";
+    if(!email){
+        msg.className="error";
+        msg.textContent="Enter your admin email first.";
+        return;
+    }
+    msg.textContent="Sending password reset email...";
+    const {error}=await db.auth.resetPasswordForEmail(email,{
+        redirectTo:"https://primesolutionsindia.github.io/"
+    });
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+    msg.className="success";
+    msg.textContent="Password reset link sent. Check your email inbox and spam folder.";
+}
+
+async function updateAdminPassword(){
+    const password=document.getElementById("newAdminPassword").value;
+    const confirm=document.getElementById("confirmAdminPassword").value;
+    const msg=document.getElementById("newPasswordMsg");
+    msg.className="";
+    if(password.length<8){
+        msg.className="error";
+        msg.textContent="Use at least 8 characters.";
+        return;
+    }
+    if(password!==confirm){
+        msg.className="error";
+        msg.textContent="Passwords do not match.";
+        return;
+    }
+    msg.textContent="Updating password...";
+    const {error}=await db.auth.updateUser({password});
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+    msg.className="success";
+    msg.textContent="Password updated. You can now sign in as Admin.";
+    document.getElementById("adminLoginEmail").value="pranay4444suryawanshi@gmail.com";
+    showPage("adminLogin");
 }
 
 async function register(){
@@ -541,6 +606,17 @@ function escapeHTML(value){
     .replace(/"/g,"&quot;")
     .replace(/'/g,"&#039;");
 }
+
+db.auth.onAuthStateChange(async (event, session)=>{
+    if(event==="PASSWORD_RECOVERY"){
+        showPage("resetPassword");
+    }
+    if(session && event!=="PASSWORD_RECOVERY"){
+        currentUser=session.user;
+        await loadProfile();
+        document.getElementById("logoutBtn").classList.remove("hidden");
+    }
+});
 
 db.auth.getSession().then(async ({data})=>{
     if(data.session){

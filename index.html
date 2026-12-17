@@ -100,6 +100,8 @@ h2{color:#183b70}
 <input id="employerLoginPassword" type="password" placeholder="Password">
 <button onclick="login('employer')">Employer Login</button>
 <p id="employerLoginMsg"></p>
+<p><a href="#" onclick="sendLoginReset(\'employer\');return false;">Forgot Employer Password?</a></p>
+<p id="employerResetMsg"></p>
 <p>New employer? <a href="#" onclick="openRegister('employer');return false;">Create Employer Account</a></p>
 </div>
 </section>
@@ -115,6 +117,8 @@ h2{color:#183b70}
 <input id="candidateLoginPassword" type="password" placeholder="Password">
 <button onclick="login('candidate')">Candidate Login</button>
 <p id="candidateLoginMsg"></p>
+<p><a href="#" onclick="sendLoginReset(\'candidate\');return false;">Forgot Candidate Password?</a></p>
+<p id="candidateResetMsg"></p>
 <p>New candidate? <a href="#" onclick="openRegister('candidate');return false;">Create Candidate Account</a></p>
 </div>
 </section>
@@ -225,6 +229,29 @@ function showPage(page){
 function openRegister(role){
     document.getElementById("regRole").value=role;
     showPage("register");
+}
+
+async function sendLoginReset(role){
+    const prefix=role==="employer" ? "employer" : "candidate";
+    const email=document.getElementById(prefix+"LoginEmail").value.trim();
+    const msg=document.getElementById(prefix+"ResetMsg");
+    msg.className="";
+    if(!email){
+        msg.className="error";
+        msg.textContent="Enter your registered email first.";
+        return;
+    }
+    msg.textContent="Sending password reset email...";
+    const {error}=await db.auth.resetPasswordForEmail(email,{
+        redirectTo:"https://primesolutionsindia.github.io/"
+    });
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+    msg.className="success";
+    msg.textContent="Password reset link sent. Check your inbox and spam folder.";
 }
 
 async function sendAdminReset(){

@@ -153,6 +153,18 @@ h2{color:#183b70}
 </div>
 </section>
 
+<!-- ADMIN MFA CHALLENGE -->
+<section id="mfaChallenge" class="hidden">
+<div class="card">
+<h2>Admin Two-Step Verification</h2>
+<p>Open your authenticator app and enter the current 6-digit code.</p>
+<label>Authenticator Code</label>
+<input id="adminMfaLoginCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+<button onclick="verifyAdminMfaLogin()">Verify & Continue</button>
+<p id="adminMfaLoginMsg"></p>
+</div>
+</section>
+
 <!-- JOBS -->
 <section id="jobs" class="hidden">
 <div class="card">
@@ -219,6 +231,8 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let currentUser = null;
 let currentProfile = null;
+let pendingMfaRole = null;
+let adminMfaFactorId = null;
 
 function showPage(page){
     document.querySelectorAll("section").forEach(x=>x.classList.add("hidden"));
@@ -357,11 +371,7 @@ async function login(expectedRole){
     msg.className="";
     msg.textContent="Logging in...";
 
-    const {data,error}=await db.auth.signInWithPassword({
-        email:email,
-        password:password
-    });
-
+    const {data,error}=await db.auth.signInWithPassword({email,password});
     if(error){
         msg.className="error";
         msg.textContent=error.message;
@@ -369,13 +379,31 @@ async function login(expectedRole){
     }
 
     currentUser=data.user;
+    const {data:aal,error:aalError}=await db.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(aalError){
+        msg.className="error";
+        msg.textContent="Could not check two-step verification: "+aalError.message;
+        return;
+    }
+    if(aal.currentLevel==="aal1" && aal.nextLevel==="aal2"){
+        pendingMfaRole=expectedRole;
+        document.getElementById("adminMfaLoginMsg").textContent="";
+        document.getElementById("adminMfaLoginCode").value="";
+        showPage("mfaChallenge");
+        return;
+    }
+    await finishLogin(expectedRole);
+}
+
+async function finishLogin(expectedRole){
     currentProfile=null;
     await loadProfile();
-
     if(currentProfile?.role!==expectedRole){
         await db.auth.signOut();
         currentUser=null;
         currentProfile=null;
+        const prefix=expectedRole==="employer" ? "employer" : expectedRole==="admin" ? "admin" : "candidate";
+        const msg=document.getElementById(prefix+"LoginMsg");
         msg.className="error";
         msg.textContent=expectedRole==="employer"
           ? "This is not an Employer account. Please use Candidate Login."
@@ -384,10 +412,43 @@ async function login(expectedRole){
           : "This is not a Candidate account. Please use Employer Login.";
         return;
     }
-
+    pendingMfaRole=null;
     document.getElementById("logoutBtn").classList.remove("hidden");
     showPage("dashboard");
     createDashboard();
+}
+
+async function verifyAdminMfaLogin(){
+    const msg=document.getElementById("adminMfaLoginMsg");
+    const code=document.getElementById("adminMfaLoginCode").value.trim();
+    msg.className="";
+    if(!/^\\d{6}$/.test(code)){
+        msg.className="error";
+        msg.textContent="Enter the 6-digit code from your authenticator app.";
+        return;
+    }
+    msg.textContent="Verifying code...";
+    const {data:factorData,error:factorError}=await db.auth.mfa.listFactors();
+    const factor=factorData?.totp?.find(x=>x.status==="verified");
+    if(factorError || !factor){
+        msg.className="error";
+        msg.textContent=factorError?.message||"No verified authenticator found for this account.";
+        return;
+    }
+    const {data:challenge,error:challengeError}=await db.auth.mfa.challenge({factorId:factor.id});
+    if(challengeError){
+        msg.className="error";
+        msg.textContent=challengeError.message;
+        return;
+    }
+    const {error:verifyError}=await db.auth.mfa.verify({factorId:factor.id,challengeId:challenge.id,code});
+    if(verifyError){
+        msg.className="error";
+        msg.textContent=verifyError.message;
+        return;
+    }
+    const role=pendingMfaRole||"admin";
+    await finishLogin(role);
 }
 
 async function loadProfile(){
@@ -414,9 +475,14 @@ function createDashboard(){
         box.innerHTML=`
         <p>Admin Dashboard</p>
         <p class="success">Admin login successful.</p>
-        <div id="adminPanel"><p>Loading admin tools...</p></div>
+        <div id="adminMfaBox" class="job">
+          <h3>Admin Two-Step Verification</h3>
+          <p id="adminMfaStatus">Checking authenticator status...</p>
+          <div id="adminMfaSetup"></div>
+        </div>
+        <div id="adminPanel"><p>Checking secure admin access...</p></div>
         `;
-        loadAdminPanel();
+        prepareAdminSecurity();
     }else if(currentProfile?.role==="employer"){
         const approval = currentProfile.approval_status || "pending";
         if(approval === "approved"){
@@ -447,6 +513,84 @@ function createDashboard(){
         `;
         loadApplications();
     }
+}
+
+async function prepareAdminSecurity(){
+    const status=document.getElementById("adminMfaStatus");
+    const panel=document.getElementById("adminPanel");
+    if(currentProfile?.role!=="admin") return;
+    const [{data:aal,error:aalError},{data:factors,error:factorError}]=await Promise.all([
+        db.auth.mfa.getAuthenticatorAssuranceLevel(),
+        db.auth.mfa.listFactors()
+    ]);
+    if(aalError || factorError){
+        status.textContent="Could not check security status. "+(aalError?.message||factorError?.message||"");
+        return;
+    }
+    const verified=(factors?.totp||[]).filter(x=>x.status==="verified");
+    if(verified.length && aal.currentLevel==="aal2"){
+        status.textContent="Two-step verification is active for this session.";
+        panel.innerHTML="<p>Secure admin access verified. Loading records...</p>";
+        loadAdminPanel();
+        return;
+    }
+    if(verified.length){
+        status.textContent="An authenticator is already enrolled. Sign out and sign in again to complete the code check.";
+        panel.innerHTML="<p>Admin records are locked until two-step verification is completed.</p>";
+        return;
+    }
+    status.textContent="Set up an authenticator app to protect this administrator account.";
+    panel.innerHTML="<p>Employer and candidate records remain locked until setup is complete.</p>";
+    document.getElementById("adminMfaSetup").innerHTML='<button onclick="startAdminMfaEnrollment()">Set Up Two-Step Verification</button><p id="adminMfaEnrollMsg"></p>';
+}
+
+async function startAdminMfaEnrollment(){
+    const area=document.getElementById("adminMfaSetup");
+    const status=document.getElementById("adminMfaEnrollMsg");
+    area.innerHTML="<p>Preparing secure authenticator setup...</p>";
+    const {data,error}=await db.auth.mfa.enroll({factorType:"totp",friendlyName:"Prime Solutions Admin"});
+    if(error){
+        area.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';
+        return;
+    }
+    adminMfaFactorId=data.id;
+    area.innerHTML=`
+      <p>1. Scan this QR code with Google Authenticator, Microsoft Authenticator, or another TOTP app.</p>
+      <img alt="Authenticator setup QR code" style="max-width:220px;background:#fff;padding:10px" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.totp.qr_code)}">
+      <p>If scanning does not work, enter this setup key manually:</p>
+      <p style="word-break:break-all"><b>${escapeHTML(data.totp.secret)}</b></p>
+      <label>2. Enter the 6-digit code shown in the app</label>
+      <input id="adminMfaEnrollCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+      <button onclick="verifyAdminMfaEnrollment()">Enable Two-Step Verification</button>
+      <p id="adminMfaEnrollMsg"></p>
+    `;
+}
+
+async function verifyAdminMfaEnrollment(){
+    const msg=document.getElementById("adminMfaEnrollMsg");
+    const code=document.getElementById("adminMfaEnrollCode").value.trim();
+    msg.className="";
+    if(!adminMfaFactorId || !/^\\d{6}$/.test(code)){
+        msg.className="error";
+        msg.textContent="Enter the 6-digit code from the authenticator app.";
+        return;
+    }
+    msg.textContent="Verifying and enabling...";
+    const {data:challenge,error:challengeError}=await db.auth.mfa.challenge({factorId:adminMfaFactorId});
+    if(challengeError){
+        msg.className="error";
+        msg.textContent=challengeError.message;
+        return;
+    }
+    const {error}=await db.auth.mfa.verify({factorId:adminMfaFactorId,challengeId:challenge.id,code});
+    if(error){
+        msg.className="error";
+        msg.textContent=error.message;
+        return;
+    }
+    msg.className="success";
+    msg.textContent="Two-step verification enabled successfully.";
+    await prepareAdminSecurity();
 }
 
 async function loadAdminPanel(){

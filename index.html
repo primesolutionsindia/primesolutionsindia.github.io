@@ -422,7 +422,7 @@ async function verifyAdminMfaLogin(){
     const msg=document.getElementById("adminMfaLoginMsg");
     const code=document.getElementById("adminMfaLoginCode").value.trim();
     msg.className="";
-    if(!/^\\d{6}$/.test(code)){
+    if(!/^\d{6}$/.test(code)){
         msg.className="error";
         msg.textContent="Enter the 6-digit code from your authenticator app.";
         return;
@@ -570,7 +570,7 @@ async function verifyAdminMfaEnrollment(){
     const msg=document.getElementById("adminMfaEnrollMsg");
     const code=document.getElementById("adminMfaEnrollCode").value.trim();
     msg.className="";
-    if(!adminMfaFactorId || !/^\\d{6}$/.test(code)){
+    if(!adminMfaFactorId || !/^\d{6}$/.test(code)){
         msg.className="error";
         msg.textContent="Enter the 6-digit code from the authenticator app.";
         return;

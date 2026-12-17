@@ -421,7 +421,7 @@ function createDashboard(){
         </div>
         <div id="adminPanel"><p>Checking secure admin access...</p></div>
         `;
-        prepareAdminSecurity();
+        loadAdminPanel();
     }else if(currentProfile?.role==="employer"){
         const approval = currentProfile.approval_status || "pending";
         if(approval === "approved"){
@@ -452,106 +452,6 @@ function createDashboard(){
         `;
         loadApplications();
     }
-}
-
-async function prepareAdminSecurity(){
-    const status=document.getElementById("adminMfaStatus");
-    const panel=document.getElementById("adminPanel");
-    if(currentProfile?.role!=="admin") return;
-    const [{data:aal,error:aalError},{data:factors,error:factorError}]=await Promise.all([
-        db.auth.mfa.getAuthenticatorAssuranceLevel(),
-        db.auth.mfa.listFactors()
-    ]);
-    if(aalError || factorError){
-        status.textContent="Could not check security status. "+(aalError?.message||factorError?.message||"");
-        return;
-    }
-    const verified=(factors?.totp||[]).filter(x=>x.status==="verified");
-    if(verified.length && aal.currentLevel==="aal2"){
-        status.textContent="Two-step verification is active for this session.";
-        panel.innerHTML="<p>Secure admin access verified. Loading records...</p>";
-        loadAdminPanel();
-        return;
-    }
-    if(verified.length){
-        status.textContent="An authenticator is already enrolled. Sign out and sign in again to complete the code check.";
-        panel.innerHTML="<p>Admin records are locked until two-step verification is completed.</p>";
-        return;
-    }
-    status.textContent="Set up an authenticator app to protect this administrator account.";
-    panel.innerHTML="<p>Employer and candidate records remain locked until setup is complete.</p>";
-    document.getElementById("adminMfaSetup").innerHTML='<button onclick="startAdminMfaEnrollment()">Set Up Two-Step Verification</button><p id="adminMfaEnrollMsg"></p>';
-}
-
-async function startAdminMfaEnrollment(){
-    const area=document.getElementById("adminMfaSetup");
-    area.innerHTML="<p>Checking any previous authenticator setup...</p>";
-
-    const {data:factors,error:factorError}=await db.auth.mfa.listFactors();
-    if(factorError){
-        area.innerHTML='<p class="error">'+escapeHTML(factorError.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';
-        return;
-    }
-
-    const matching=(factors?.totp||[]).filter(x=>x.friendly_name==="Prime Solutions Admin");
-    const verified=matching.find(x=>x.status==="verified");
-    if(verified){
-        area.innerHTML="<p>An authenticator is already verified for this account. Sign out, sign in again, and enter the authenticator code when prompted. Do not create another factor.</p>";
-        return;
-    }
-
-    for(const factor of matching){
-        const {error:removeError}=await db.auth.mfa.unenroll({factorId:factor.id});
-        if(removeError){
-            area.innerHTML='<p class="error">Could not clear the incomplete setup: '+escapeHTML(removeError.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';
-            return;
-        }
-    }
-
-    area.innerHTML="<p>Creating a fresh authenticator setup...</p>";
-    const {data,error}=await db.auth.mfa.enroll({factorType:"totp",friendlyName:"Prime Solutions Admin"});
-    if(error){
-        area.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';
-        return;
-    }
-    adminMfaFactorId=data.id;
-    area.innerHTML=`
-      <p>1. Scan this QR code with Google Authenticator, Microsoft Authenticator, or another TOTP app.</p>
-      <img alt="Authenticator setup QR code" style="max-width:220px;background:#fff;padding:10px" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(data.totp.qr_code)}">
-      <p>If scanning does not work, enter this setup key manually:</p>
-      <p style="word-break:break-all"><b>${escapeHTML(data.totp.secret)}</b></p>
-      <label>2. Enter the 6-digit code shown in the app</label>
-      <input id="adminMfaEnrollCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
-      <button onclick="verifyAdminMfaEnrollment()">Enable Two-Step Verification</button>
-      <p id="adminMfaEnrollMsg"></p>
-    `;
-}
-
-async function verifyAdminMfaEnrollment(){
-    const msg=document.getElementById("adminMfaEnrollMsg");
-    const code=document.getElementById("adminMfaEnrollCode").value.trim();
-    msg.className="";
-    if(!adminMfaFactorId || !/^\d{6}$/.test(code)){
-        msg.className="error";
-        msg.textContent="Enter the 6-digit code from the authenticator app.";
-        return;
-    }
-    msg.textContent="Verifying and enabling...";
-    const {data:challenge,error:challengeError}=await db.auth.mfa.challenge({factorId:adminMfaFactorId});
-    if(challengeError){
-        msg.className="error";
-        msg.textContent=challengeError.message;
-        return;
-    }
-    const {error}=await db.auth.mfa.verify({factorId:adminMfaFactorId,challengeId:challenge.id,code});
-    if(error){
-        msg.className="error";
-        msg.textContent=error.message;
-        return;
-    }
-    msg.className="success";
-    msg.textContent="Two-step verification enabled successfully.";
-    await prepareAdminSecurity();
 }
 
 async function loadAdminPanel(){

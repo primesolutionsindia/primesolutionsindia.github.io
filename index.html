@@ -546,8 +546,30 @@ async function prepareAdminSecurity(){
 
 async function startAdminMfaEnrollment(){
     const area=document.getElementById("adminMfaSetup");
-    const status=document.getElementById("adminMfaEnrollMsg");
-    area.innerHTML="<p>Preparing secure authenticator setup...</p>";
+    area.innerHTML="<p>Checking any previous authenticator setup...</p>";
+
+    const {data:factors,error:factorError}=await db.auth.mfa.listFactors();
+    if(factorError){
+        area.innerHTML='<p class="error">'+escapeHTML(factorError.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';
+        return;
+    }
+
+    const matching=(factors?.totp||[]).filter(x=>x.friendly_name==="Prime Solutions Admin");
+    const verified=matching.find(x=>x.status==="verified");
+    if(verified){
+        area.innerHTML="<p>An authenticator is already verified for this account. Sign out, sign in again, and enter the authenticator code when prompted. Do not create another factor.</p>";
+        return;
+    }
+
+    for(const factor of matching){
+        const {error:removeError}=await db.auth.mfa.unenroll({factorId:factor.id});
+        if(removeError){
+            area.innerHTML='<p class="error">Could not clear the incomplete setup: '+escapeHTML(removeError.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';
+            return;
+        }
+    }
+
+    area.innerHTML="<p>Creating a fresh authenticator setup...</p>";
     const {data,error}=await db.auth.mfa.enroll({factorType:"totp",friendlyName:"Prime Solutions Admin"});
     if(error){
         area.innerHTML='<p class="error">'+escapeHTML(error.message)+'</p><button onclick="startAdminMfaEnrollment()">Try Again</button>';

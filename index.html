@@ -256,7 +256,7 @@ async function register(){
 
 async function login(expectedRole){
 
-    const prefix=expectedRole==="employer" ? "employer" : "candidate";
+    const prefix=expectedRole==="employer" ? "employer" : expectedRole==="admin" ? "admin" : "candidate";
     const email=document.getElementById(prefix+"LoginEmail").value.trim();
     const password=document.getElementById(prefix+"LoginPassword").value;
     const msg=document.getElementById(prefix+"LoginMsg");
@@ -286,6 +286,8 @@ async function login(expectedRole){
         msg.className="error";
         msg.textContent=expectedRole==="employer"
           ? "This is not an Employer account. Please use Candidate Login."
+          : expectedRole==="admin"
+          ? "This account is not authorized for Admin Login."
           : "This is not a Candidate account. Please use Employer Login.";
         return;
     }

@@ -267,12 +267,27 @@ function createDashboard(){
     const box=document.getElementById("dashboardContent");
 
     if(currentProfile?.role==="employer"){
-        box.innerHTML=`
-        <p>Employer Dashboard</p>
-        <button onclick="showPage('postJob')">Post New Job</button>
-        <button onclick="loadMyJobs()">My Jobs</button>
-        <div id="myJobs"></div>
-        `;
+        const approval = currentProfile.approval_status || "pending";
+        if(approval === "approved"){
+            box.innerHTML=`
+            <p>Employer Dashboard</p>
+            <p class="success">Your employer account is approved. You can now post jobs.</p>
+            <button onclick="showPage('postJob')">Post New Job</button>
+            <button onclick="loadMyJobs()">My Jobs</button>
+            <div id="myJobs"></div>
+            `;
+        }else if(approval === "rejected"){
+            box.innerHTML=`
+            <p>Employer Dashboard</p>
+            <p class="error">Your employer account approval was not granted. Please contact Prime Solutions.</p>
+            `;
+        }else{
+            box.innerHTML=`
+            <p>Employer Dashboard</p>
+            <p>Your employer account is waiting for Admin approval.</p>
+            <p>You will be able to post jobs after approval.</p>
+            `;
+        }
     }else{
         box.innerHTML=`
         <p>Candidate Dashboard</p>

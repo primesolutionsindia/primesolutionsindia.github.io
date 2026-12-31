@@ -125,29 +125,22 @@ h2{color:#183b70}
 <div class="card">
 <h2>Admin Login</h2>
 <p>Authorized Prime Solutions administrator access only.</p>
-<label>Admin Email</label>
-<input id="adminLoginEmail" type="email" placeholder="Admin email">
-<label>Password</label>
-<input id="adminLoginPassword" type="password" placeholder="Password">
-<button onclick="login('admin')">Admin Login</button>
+<label>Registered Admin Email</label>
+<input id="adminLoginEmail" type="email" placeholder="Registered admin email" autocomplete="email">
+<button id="adminSendOtpBtn" onclick="sendAdminOtp()">Send OTP</button>
 <p id="adminLoginMsg"></p>
-<p><a href="#" onclick="sendAdminReset();return false;">Forgot Admin Password?</a></p>
-<p id="adminResetMsg"></p>
+<div id="adminOtpArea" class="hidden">
+<label>6-digit Email OTP</label>
+<input id="adminOtpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter 6-digit OTP">
+<button id="adminVerifyOtpBtn" onclick="verifyAdminOtp()">Verify OTP &amp; Login</button>
+<button id="adminResendOtpBtn" onclick="sendAdminOtp()">Resend OTP</button>
+<p id="adminOtpMsg"></p>
+</div>
 </div>
 </section>
 
 <!-- RESET PASSWORD -->
-<section id="resetPassword" class="hidden">
-<div class="card">
-<h2>Set New Admin Password</h2>
-<label>New Password</label>
-<input id="newAdminPassword" type="password" placeholder="At least 8 characters">
-<label>Confirm New Password</label>
-<input id="confirmAdminPassword" type="password" placeholder="Enter password again">
-<button onclick="updateAdminPassword()">Save New Password</button>
-<p id="newPasswordMsg"></p>
-</div>
-</section>
+
 
 <!-- DASHBOARD -->
 <section id="dashboard" class="hidden">
@@ -265,54 +258,86 @@ async function sendLoginReset(role){
     msg.textContent="Password reset link sent. Check your inbox and spam folder.";
 }
 
-async function sendAdminReset(){
-    const email=document.getElementById("adminLoginEmail").value.trim();
-    const msg=document.getElementById("adminResetMsg");
+const ADMIN_EMAIL = "pranay4444suryawanshi@gmail.com";
+
+async function sendAdminOtp(){
+    const email=document.getElementById("adminLoginEmail").value.trim().toLowerCase();
+    const msg=document.getElementById("adminLoginMsg");
+    const area=document.getElementById("adminOtpArea");
+    const sendBtn=document.getElementById("adminSendOtpBtn");
     msg.className="";
-    if(!email){
+    if(email!==ADMIN_EMAIL){
         msg.className="error";
-        msg.textContent="Enter your admin email first.";
+        msg.textContent="This email is not authorized for Admin Login.";
+        area.classList.add("hidden");
         return;
     }
-    msg.textContent="Sending password reset email...";
-    const {error}=await db.auth.resetPasswordForEmail(email,{
-        redirectTo:"https://primesolutionsindia.github.io/"
-    });
-    if(error){
+    sendBtn.disabled=true;
+    msg.textContent="Sending OTP to your registered email...";
+    try{
+        const {error}=await db.auth.signInWithOtp({
+            email:ADMIN_EMAIL,
+            options:{shouldCreateUser:false}
+        });
+        if(error) throw error;
+        area.classList.remove("hidden");
+        document.getElementById("adminOtpCode").value="";
+        document.getElementById("adminOtpMsg").className="success";
+        document.getElementById("adminOtpMsg").textContent="OTP sent. Check your inbox and spam folder.";
+        msg.textContent="";
+    }catch(error){
         msg.className="error";
-        msg.textContent=error.message;
-        return;
+        msg.textContent=error?.message||"Could not send OTP. Please try again.";
+    }finally{
+        sendBtn.disabled=false;
     }
-    msg.className="success";
-    msg.textContent="Password reset link sent. Check your email inbox and spam folder.";
 }
 
-async function updateAdminPassword(){
-    const password=document.getElementById("newAdminPassword").value;
-    const confirm=document.getElementById("confirmAdminPassword").value;
-    const msg=document.getElementById("newPasswordMsg");
+async function verifyAdminOtp(){
+    const email=document.getElementById("adminLoginEmail").value.trim().toLowerCase();
+    const token=document.getElementById("adminOtpCode").value.trim();
+    const msg=document.getElementById("adminOtpMsg");
+    const button=document.getElementById("adminVerifyOtpBtn");
     msg.className="";
-    if(password.length<8){
+    if(email!==ADMIN_EMAIL){
         msg.className="error";
-        msg.textContent="Use at least 8 characters.";
+        msg.textContent="This email is not authorized for Admin Login.";
         return;
     }
-    if(password!==confirm){
+    if(!/^\\d{6}$/.test(token)){
         msg.className="error";
-        msg.textContent="Passwords do not match.";
+        msg.textContent="Enter the 6-digit OTP sent to your email.";
         return;
     }
-    msg.textContent="Updating password...";
-    const {error}=await db.auth.updateUser({password});
-    if(error){
+    button.disabled=true;
+    msg.textContent="Verifying OTP...";
+    try{
+        const {data,error}=await db.auth.verifyOtp({
+            email:ADMIN_EMAIL,
+            token,
+            type:"email"
+        });
+        if(error) throw error;
+        if(!data?.user) throw new Error("OTP verified, but no user session was returned.");
+        currentUser=data.user;
+        currentProfile=null;
+        await loadProfile();
+        if(currentProfile?.role!=="admin"){
+            await db.auth.signOut();
+            currentUser=null;
+            currentProfile=null;
+            throw new Error("This account is not authorized for Admin Login.");
+        }
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        showPage("dashboard");
+        createDashboard();
+        msg.textContent="";
+    }catch(error){
         msg.className="error";
-        msg.textContent=error.message;
-        return;
+        msg.textContent=error?.message||"OTP verification failed. Please try again.";
+    }finally{
+        button.disabled=false;
     }
-    msg.className="success";
-    msg.textContent="Password updated. You can now sign in as Admin.";
-    document.getElementById("adminLoginEmail").value="pranay4444suryawanshi@gmail.com";
-    showPage("adminLogin");
 }
 
 async function register(){
@@ -752,11 +777,7 @@ function escapeHTML(value){
 }
 
 db.auth.onAuthStateChange((event, session)=>{
-    if(event==="PASSWORD_RECOVERY"){
-        showPage("resetPassword");
-        return;
-    }
-    if(session){
+        if(session){
         currentUser=session.user;
         Promise.resolve().then(async()=>{
             try{

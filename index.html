@@ -98,8 +98,14 @@ h2{color:#183b70}
 <input id="employerLoginPassword" type="password" placeholder="Password">
 <button onclick="login('employer')">Employer Login</button>
 <p id="employerLoginMsg"></p>
-<p><a href="#" onclick="sendLoginReset('employer');return false;">Forgot Employer Password?</a></p>
+<p><a href="#" onclick="showEmployerReset();return false;">Forgot Employer Password?</a></p>
+<div id="employerForgotBox" class="hidden">
+<label>Registered Employer Email</label>
+<input id="employerResetEmail" type="email" placeholder="Enter your registered employer email">
+<button onclick="sendLoginReset('employer')">Reset Password</button>
+<button type="button" onclick="hideEmployerReset()">Cancel</button>
 <p id="employerResetMsg"></p>
+</div>
 </div>
 </section>
 
@@ -242,9 +248,20 @@ function openRegister(role){
     showPage("register");
 }
 
+function showEmployerReset(){
+    document.getElementById("employerForgotBox").classList.remove("hidden");
+    document.getElementById("employerResetEmail").value="";
+    document.getElementById("employerResetMsg").textContent="";
+    document.getElementById("employerResetEmail").focus();
+}
+
+function hideEmployerReset(){
+    document.getElementById("employerForgotBox").classList.add("hidden");
+}
+
 async function sendLoginReset(role){
     const prefix=role==="employer" ? "employer" : "candidate";
-    const email=document.getElementById(prefix+"LoginEmail").value.trim();
+    const email=document.getElementById(role==="employer" ? "employerResetEmail" : "candidateLoginEmail").value.trim();
     const msg=document.getElementById(prefix+"ResetMsg");
     msg.className="";
     if(!email){

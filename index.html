@@ -304,7 +304,7 @@ async function verifyAdminOtp(){
         msg.textContent="This email is not authorized for Admin Login.";
         return;
     }
-    if(!/^\\d{6}$/.test(token)){
+    if(!/^\d{6}$/.test(token)){
         msg.className="error";
         msg.textContent="Enter the 6-digit OTP sent to your email.";
         return;

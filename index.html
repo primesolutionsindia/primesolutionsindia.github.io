@@ -860,6 +860,10 @@ db.auth.onAuthStateChange((event, session)=>{
             try{
                 await loadProfile();
                 document.getElementById("logoutBtn").classList.remove("hidden");
+                if(currentProfile?.role==="admin"){
+                    showPage("dashboard");
+                    createDashboard();
+                }
             }catch(error){
                 console.warn("Session profile could not be restored:",error.message);
             }
@@ -878,6 +882,10 @@ db.auth.getSession().then(async ({data,error})=>{
         try{
             await loadProfile();
             document.getElementById("logoutBtn").classList.remove("hidden");
+            if(currentProfile?.role==="admin"){
+                showPage("dashboard");
+                createDashboard();
+            }
         }catch(error){
             console.warn("Session profile could not be restored:",error.message);
         }

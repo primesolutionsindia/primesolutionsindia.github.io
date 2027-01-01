@@ -131,11 +131,14 @@ h2{color:#183b70}
 <div class="card">
 <h2>Admin Login</h2>
 <p>Authorized Prime Solutions administrator access only.</p>
-<label>Admin Email</label>
-<input id="adminLoginEmail" type="email" placeholder="Admin email">
-<label>Password</label>
-<input id="adminLoginPassword" type="password" placeholder="Password">
-<button onclick="login('admin')">Admin Login</button>
+<label>Registered Admin Email</label>
+<input id="adminLoginEmail" type="email" placeholder="Registered admin email" autocomplete="username">
+<button type="button" onclick="sendAdminOtp()">Send Login OTP</button>
+<div id="adminOtpBox" class="hidden">
+<label>6-Digit OTP</label>
+<input id="adminLoginOtp" type="text" inputmode="numeric" maxlength="6" placeholder="Enter email OTP" autocomplete="one-time-code">
+<button type="button" onclick="verifyAdminOtp()">Verify OTP &amp; Login</button>
+</div>
 <p id="adminLoginMsg"></p>
 <p><a href="#" onclick="sendAdminReset();return false;">Forgot Admin Password?</a></p>
 <p id="adminResetMsg"></p>
@@ -302,6 +305,84 @@ async function sendAdminReset(){
     }
     msg.className="success";
     msg.textContent="Password reset link sent. Check your email inbox and spam folder.";
+}
+
+const ADMIN_EMAIL = "pranay4444suryawanshi@gmail.com";
+
+async function sendAdminOtp(){
+    const email=document.getElementById("adminLoginEmail").value.trim().toLowerCase();
+    const msg=document.getElementById("adminLoginMsg");
+    const box=document.getElementById("adminOtpBox");
+    msg.className="";
+    box.classList.add("hidden");
+    if(!email){
+        msg.className="error";
+        msg.textContent="Enter your registered admin email first.";
+        return;
+    }
+    if(email!==ADMIN_EMAIL){
+        msg.className="error";
+        msg.textContent="This email is not authorized for Admin Login.";
+        return;
+    }
+    msg.textContent="Sending secure login OTP...";
+    const {error}=await db.auth.signInWithOtp({
+        email,
+        options:{shouldCreateUser:false}
+    });
+    if(error){
+        msg.className="error";
+        msg.textContent="Could not send OTP: "+error.message;
+        return;
+    }
+    box.classList.remove("hidden");
+    msg.className="success";
+    msg.textContent="A 6-digit login OTP has been sent to your registered admin email. Check Inbox and Spam.";
+    document.getElementById("adminLoginOtp").focus();
+}
+
+async function verifyAdminOtp(){
+    const email=document.getElementById("adminLoginEmail").value.trim().toLowerCase();
+    const token=document.getElementById("adminLoginOtp").value.trim();
+    const msg=document.getElementById("adminLoginMsg");
+    msg.className="";
+    if(email!==ADMIN_EMAIL){
+        msg.className="error";
+        msg.textContent="This email is not authorized for Admin Login.";
+        return;
+    }
+    if(!/^\\d{6}$/.test(token)){
+        msg.className="error";
+        msg.textContent="Enter the 6-digit OTP sent to your email.";
+        return;
+    }
+    msg.textContent="Verifying OTP...";
+    const {data,error}=await db.auth.verifyOtp({email,token,type:"email"});
+    if(error){
+        msg.className="error";
+        msg.textContent="OTP verification failed: "+error.message;
+        return;
+    }
+    currentUser=data.user;
+    currentProfile=null;
+    try{
+        await loadProfile();
+        if(currentProfile?.role!=="admin"){
+            await db.auth.signOut();
+            currentUser=null;
+            currentProfile=null;
+            throw new Error("This account is not authorized for Admin Login.");
+        }
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        showPage("dashboard");
+        createDashboard();
+        msg.textContent="";
+    }catch(error){
+        msg.className="error";
+        msg.textContent=error?.message||"Admin verification failed.";
+        currentUser=null;
+        currentProfile=null;
+    }
 }
 
 async function updateAdminPassword(){

@@ -804,8 +804,9 @@ async function logout(){
     currentProfile=null;
 
     document.getElementById("logoutBtn").classList.add("hidden");
+    showPage("home");
+}
 
-    
 /* Prime Assistant: local FAQ helper; it does not access private account data. */
 const primeFestivalWishes={
   "01-01":"🎉 Happy New Year! Wishing you success, happiness and new opportunities from Prime Solutions.",
@@ -896,9 +897,6 @@ function primeReply(q){
     answer="I can help with candidate login, employer registration, job applications, password reset and contact details. Please choose one of these topics or rephrase your question.";
   }
   setTimeout(()=>primeAddMessage(answer,"bot"),180);
-}
-
-showPage("home");
 }
 
 function escapeHTML(value){

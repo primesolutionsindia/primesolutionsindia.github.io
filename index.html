@@ -131,14 +131,11 @@ h2{color:#183b70}
 <div class="card">
 <h2>Admin Login</h2>
 <p>Authorized Prime Solutions administrator access only.</p>
-<label>Registered Admin Email</label>
-<input id="adminLoginEmail" type="email" placeholder="Registered admin email" autocomplete="username">
-<button type="button" onclick="sendAdminOtp()">Send Login OTP</button>
-<div id="adminOtpBox" class="hidden">
-<label>6-Digit OTP</label>
-<input id="adminLoginOtp" type="text" inputmode="numeric" maxlength="6" placeholder="Enter email OTP" autocomplete="one-time-code">
-<button type="button" onclick="verifyAdminOtp()">Verify OTP &amp; Login</button>
-</div>
+<label>Email</label>
+<input id="adminLoginEmail" type="email" placeholder="Admin email" autocomplete="username">
+<label>Password</label>
+<input id="adminLoginPassword" type="password" placeholder="Password" autocomplete="current-password">
+<button type="button" onclick="login('admin')">Admin Login</button>
 <p id="adminLoginMsg"></p>
 <p><a href="#" onclick="sendAdminReset();return false;">Forgot Admin Password?</a></p>
 <p id="adminResetMsg"></p>
